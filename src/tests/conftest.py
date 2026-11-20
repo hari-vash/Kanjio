@@ -1,5 +1,25 @@
 import pytest
+from kanjio.models import Card,ExampleWord,DialogueTurn
 
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("KANJIO_HOME", str(tmp_path / "kanjio-home"))
+
+
+@pytest.fixture
+def sample_card():
+    return Card(
+        kanji="木",
+        meanings=["tree", "wood"],
+        onyomi=["ボク", "モク"],
+        kunyomi=["き", "こ-"],
+        stroke_count=4,
+        grade=1,
+        onyomi_examples=[ExampleWord(word="木曜", reading="もくよう", meaning="Thursday")],
+        kunyomi_examples=[ExampleWord(word="庭木", reading="にわき", meaning="garden tree")],
+        conversation=[
+            DialogueTurn(speaker="A", japanese="あの庭[にわ]にはどんな庭木[にわき]がありますか？", english="What kind of trees are in that garden?"),
+            DialogueTurn(speaker="B", japanese="松[まつ]の木[き]がありますよ。", english="There are pine trees."),
+        ],
+        mnemonic="A trunk with branches above and roots below.",
+    )
