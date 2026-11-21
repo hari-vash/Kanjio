@@ -133,6 +133,78 @@ This is also how the tests run: every test gets its own temporary folder, so the
 
 Run them with `uv run pytest -v`.
 
+### The database
+
+Cards are kept in a single SQLite file, `kanjio.db`, inside the data folder (see "Where files live").
+
+**Table `cards`**
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `id` | integer | Auto-numbered row id. |
+| `kanji` | text, unique | The kanji on the front of the card. Copied from the card when it is saved. The database refuses a second card for the same kanji. |
+| `data` | text | The whole card as JSON (see "Flashcard"). |
+| `created_at` | text | When the card was saved, in UTC (ISO 8601). |
+
+Only `kanji` and `created_at` are real columns. Everything else lives inside `data`, so adding a field to the card does not require changing the table. The `id` and `created_at` are not part of the card itself.
+
+**Schema version.** The database file carries a version number (`PRAGMA user_version`, currently `1`). If Kanjio opens a deck with a higher number than it knows, it refuses to touch it, so an older Kanjio can never damage a deck made by a newer one. When the table changes in a later version, this number is how the app knows what needs upgrading.
+
+### Storage functions
+
+All of these live in `src/kanjio/storage.py`. They know nothing about the AI or the terminal screen.
+
+#### `connect(path=None)`
+
+**Returns:** an open SQLite connection. Rows can be read by column name.
+**Behavior:** opens `path`, or the default `db_path()` if none is given. It does not create any tables.
+
+#### `init_db(conn)`
+
+**Does:** creates the `cards` table if it is missing and sets the schema version. Safe to run every time the app starts; it never deletes or changes existing cards.
+**Raises:** `RuntimeError` if the deck was created by a newer version of Kanjio.
+
+#### `add_card(conn, card)`
+
+**Does:** saves a finished `Card` to the deck, stamped with the current UTC time. The save is all-or-nothing: if it fails, nothing is written.
+**Raises:** `DuplicateCardError` if a card for that kanji already exists.
+**Approval:** this function has no approval logic of its own. The agent never calls it directly. It reaches the deck only through the `save_card` tool, which pauses for the learner's approval (human-in-the-loop) before calling `add_card`.
+
+#### `get_card(conn, kanji)`
+
+**Returns:** the `Card` for that kanji, or `None` if there is none.
+**Note:** the stored JSON is checked against the card rules again when it is loaded.
+
+#### `card_exists(conn, kanji)`
+
+**Returns:** `True` or `False`. Used to avoid proposing a duplicate card.
+
+#### `DuplicateCardError`
+
+Raised by `add_card` when the kanji is already in the deck.
+
+### Storage tests
+
+`tests/test_storage.py` runs every test against a temporary database, never the learner's real deck. It checks that:
+
+- a saved card comes back equal to what was saved
+- asking for a card that is not there returns `None`
+- `card_exists` is false before saving and true after
+- saving the same kanji twice raises `DuplicateCardError` and leaves exactly one row
+- a card survives closing and reopening the database file
+- Japanese text and furigana brackets are stored readable, not escaped
+- running `init_db` twice is harmless and keeps existing cards
+- the schema version is set to `1`, and a deck with a newer version is refused
+- `created_at` is a valid UTC timestamp
+
+Run everything with `uv run pytest -v`.
+
+### Limits of v0.1 storage
+
+- Cards can be added and read, not edited or deleted. A proposal is only saved after the learner approves it, so nothing needs editing yet.
+- Because loading re-checks the card rules, tightening a rule later could make an old saved card fail to load. Change card rules carefully once real decks exist.
+- A SQLite connection should not be shared between threads. This is not a problem yet, but it will matter if the terminal screen and the agent ever run on separate threads.
+
 ### Flashcard
 
 #### How a card is built
