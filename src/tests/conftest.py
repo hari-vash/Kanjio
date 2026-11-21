@@ -1,5 +1,7 @@
 import pytest
 from kanjio.models import Card,ExampleWord,DialogueTurn
+from kanjio.storage import connect,init_db
+
 
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
@@ -23,3 +25,11 @@ def sample_card():
         ],
         mnemonic="A trunk with branches above and roots below.",
     )
+
+
+@pytest.fixture
+def conn(tmp_path):
+    c = connect(tmp_path / "test.db")
+    init_db(c)
+    yield c
+    c.close()
