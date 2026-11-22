@@ -1,5 +1,5 @@
 import pytest
-from kanjio.models import Card,ExampleWord,DialogueTurn
+from kanjio.schemas import Card,ExampleWord,DialogueTurn
 from kanjio.storage import connect,init_db
 
 

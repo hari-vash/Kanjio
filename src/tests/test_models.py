@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from kanjio.models import Card, DialogueTurn, ExampleWord
+from kanjio.schemas import Card, DialogueTurn, ExampleWord
 
 
 @pytest.mark.parametrize("model", [Card, ExampleWord, DialogueTurn])

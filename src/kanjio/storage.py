@@ -2,7 +2,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from kanjio.models import Card
+from kanjio.schemas import Card
 from kanjio.paths import db_path
 
 SCHEMA_VERSION = 1
