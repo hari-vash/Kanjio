@@ -1,4 +1,5 @@
-from kanjio.paths import data_dir, db_path
+from kanjio.paths import data_dir, db_path, cached_db_path
+
 
 def test_data_dir_uses_and_creates_kanjio_home(tmp_path, monkeypatch):
     target = tmp_path / "nested" / "kanjio-home"
@@ -11,12 +12,22 @@ def test_data_dir_uses_and_creates_kanjio_home(tmp_path, monkeypatch):
     assert result == target
     assert result.is_dir()
 
+
 def test_db_path():
     result_data_dir = data_dir()
     result_db_path = db_path()
 
     assert result_db_path.name == "kanjio.db"
     assert result_db_path.parent == result_data_dir
+
+
+def test_cached_db_path():
+    result_data_dir = data_dir()
+    result_cached_db_path = cached_db_path()
+
+    assert result_cached_db_path.name == "dictionary_cache.db"
+    assert result_cached_db_path.parent == result_data_dir
+
 
 def test_default_path(tmp_path, monkeypatch):
     monkeypatch.delenv("KANJIO_HOME", raising=False)

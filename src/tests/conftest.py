@@ -1,4 +1,6 @@
 import pytest
+import json
+from pathlib import Path
 from kanjio.schemas import Card,ExampleWord,DialogueTurn
 from kanjio.storage import connect,init_db
 
@@ -33,3 +35,15 @@ def conn(tmp_path):
     init_db(c)
     yield c
     c.close()
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+@pytest.fixture
+def kanji_json():
+    return json.loads((FIXTURES / "kanji_木.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def words_json():
+    return json.loads((FIXTURES / "words_木_small.json").read_text(encoding="utf-8"))

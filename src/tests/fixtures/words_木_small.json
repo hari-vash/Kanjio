@@ -1,0 +1,158 @@
+[
+  {
+    "variants": [
+      {
+        "priorities": [
+          "ichi1",
+          "news1",
+          "nf11"
+        ],
+        "pronounced": "もくよう",
+        "written": "木曜"
+      }
+    ],
+    "meanings": [
+      {
+        "glosses": [
+          "Thursday"
+        ]
+      }
+    ]
+  },
+  {
+    "variants": [
+      {
+        "priorities": [
+          "news1",
+          "nf13"
+        ],
+        "pronounced": "もくせい",
+        "written": "木星"
+      }
+    ],
+    "meanings": [
+      {
+        "glosses": [
+          "Jupiter (planet)"
+        ]
+      }
+    ]
+  },
+  {
+    "variants": [
+      {
+        "priorities": [
+          "news1",
+          "nf14"
+        ],
+        "pronounced": "たいぼく",
+        "written": "大木"
+      }
+    ],
+    "meanings": [
+      {
+        "glosses": [
+          "large tree"
+        ]
+      }
+    ]
+  },
+  {
+    "variants": [
+      {
+        "priorities": [],
+        "pronounced": "もくつう",
+        "written": "木通"
+      },
+      {
+        "priorities": [],
+        "pronounced": "モクツウ",
+        "written": "木通"
+      }
+    ],
+    "meanings": [
+      {
+        "glosses": [
+          "Akebia stem (used in traditional Chinese medicine)"
+        ]
+      }
+    ]
+  },
+  {
+    "variants": [
+      {
+        "priorities": [
+          "news1",
+          "nf19"
+        ],
+        "pronounced": "にわき",
+        "written": "庭木"
+      }
+    ],
+    "meanings": [
+      {
+        "glosses": [
+          "garden tree"
+        ]
+      }
+    ]
+  },
+  {
+    "variants": [
+      {
+        "priorities": [
+          "news1",
+          "nf19"
+        ],
+        "pronounced": "きぎ",
+        "written": "木々"
+      }
+    ],
+    "meanings": [
+      {
+        "glosses": [
+          "(many) trees",
+          "every tree",
+          "all kinds of trees"
+        ]
+      }
+    ]
+  },
+  {
+    "variants": [
+      {
+        "priorities": [],
+        "pronounced": "もっきん",
+        "written": "木琴"
+      }
+    ],
+    "meanings": [
+      {
+        "glosses": [
+          "xylophone"
+        ]
+      }
+    ]
+  },
+  {
+    "variants": [
+      {
+        "priorities": [
+          "news1",
+          "nf22"
+        ],
+        "pronounced": "もっこう",
+        "written": "木工"
+      }
+    ],
+    "meanings": [
+      {
+        "glosses": [
+          "woodworking",
+          "woodwork",
+          "woodworker"
+        ]
+      }
+    ]
+  }
+]

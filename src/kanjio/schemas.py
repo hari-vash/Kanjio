@@ -90,3 +90,17 @@ class Card(BaseModel):
         if not any(self.kanji in turn.japanese for turn in self.conversation):
             raise ValueError("conversation must use the card's kanji")
         return self
+
+
+class KanjiFacts(BaseModel):
+    """What the dictionary knows about one kanji, cleaned up."""
+    kanji: str = Field(min_length=1, max_length=1, description="...")
+    meanings: list[str] = Field(description="English meanings. Can be empty for rare kanji.")
+    onyomi: list[str] = Field(description="...")
+    kunyomi: list[str] = Field(description="...")
+    stroke_count: int | None = Field(default=None, description="...")
+    grade: int | None = Field(default=None, description="School grade. 8 means the remaining high-school grades.")
+    jlpt: int | None = Field(default=None, description="...")
+    onyomi_words: list[ExampleWord] = Field(default_factory=list, description="Words that look like on'yomi readings of this kanji. Best first.")
+    kunyomi_words: list[ExampleWord] = Field(default_factory=list, description="Words that look like kun'yomi readings. Best first.")
+    other_words: list[ExampleWord] = Field(default_factory=list, description="Words the rule could not classify. Never offered as examples.")

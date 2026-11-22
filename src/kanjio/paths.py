@@ -19,3 +19,8 @@ def data_dir() -> Path:
 def db_path() -> Path:
     """The SQLite file holding the learner's cards."""
     return data_dir() / "kanjio.db"
+
+
+def cached_db_path() -> Path:
+    """The SQLite file holding the cached kanji data."""
+    return data_dir() / "dictionary_cache.db"
