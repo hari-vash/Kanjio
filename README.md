@@ -39,7 +39,7 @@ Everything stays on your computer: your API key, your sessions, your cards, your
 
 **In v0.1**
 - [ ] Sessions you can name, switch between, and reopen
-- [ ] Kanji lookup from kanjiapi.dev, cached locally
+- [x] Kanji lookup from kanjiapi.dev, cached locally
 - [ ] Card proposals you can edit in plain language, saved only on approval
 - [ ] First-run setup that asks for your name, level and API key
 
@@ -73,7 +73,7 @@ Four pieces, each with one job:
 |---|---|
 | **The tutor (agent)** | Teaches, explains, answers questions, proposes cards |
 | **The dictionary** | Supplies the facts (readings, meanings, stroke count, JLPT level). The tutor never makes these up |
-| **The app** | Decides what gets saved. The tutor has no direct write access to your deck |
+| **The app** | Runs the approval step. The tutor can ask to save a card, but nothing is saved until the learner approves |
 | **The scheduler** *(v0.2)* | Decides when a card is due, using spaced-repetition math, not the AI |
 
 Design rule: **the AI teaches, the dictionary supplies the facts, the app decides what is saved.**
@@ -108,9 +108,9 @@ KANJIO_HOME=/tmp/kanjio-try kanjio
 
 This is also how the tests run: every test gets its own temporary folder, so the automated tests never touch a learner's real cards.
 
-**What is inside.** Right now, one file: `kanjio.db`, the SQLite database holding the deck. Later versions add more files here (settings, learner notes), and all of them go through the functions below.
+**What is inside.** Right now, two files: `kanjio.db`, the SQLite database holding the deck, and `dictionary_cache.db`, a disposable cache of dictionary lookups. Later versions add more files here (settings, learner notes), and all of them go through the functions below.
 
-**Backing up or resetting.** To back up your deck, copy the folder. To start over, delete `kanjio.db`. This permanently deletes every card you have saved.
+**Backing up or resetting.** To back up your deck, copy the folder. To start over, delete `kanjio.db`. This permanently deletes every card you have saved. The dictionary cache can be deleted on its own at any time without losing anything.
 
 #### `data_dir()` in `src/kanjio/paths.py`
 
@@ -123,12 +123,18 @@ This is also how the tests run: every test gets its own temporary folder, so the
 **Returns:** a `Path` to `kanjio.db` inside `data_dir()`.
 **Used by:** the storage layer, to open the database.
 
+#### `cached_db_path()` in `src/kanjio/paths.py`
+
+**Returns:** a `Path` to `dictionary_cache.db` inside `data_dir()`.
+**Used by:** the dictionary layer, to open its cache.
+
 #### Tests
 
 `tests/test_paths.py` checks that:
 
 - `KANJIO_HOME` is used, and the folder is created, when it is set
 - `db_path()` is `kanjio.db` inside `data_dir()`
+- `cached_db_path()` is `dictionary_cache.db` inside `data_dir()`
 - without `KANJIO_HOME`, the default folder is named `kanjio`
 
 Run them with `uv run pytest -v`.
@@ -211,8 +217,8 @@ Run everything with `uv run pytest -v`.
 
 A card is built in three stages, so that facts never come from the AI's memory.
 
-1. **Facts (code).** The app fetches the kanji from kanjiapi.dev and fills in the meanings, readings and stats itself. It also keeps the list of verified example words.
-2. **Example words (agent, constrained).** The agent *chooses* 1-3 words per reading type from the verified lists. It only returns which words it picked. The app then attaches each word's reading and meaning from the fetched data.
+1. **Facts (code).** The app fetches the kanji from kanjiapi.dev and fills in the meanings, readings and stats itself. It also gets the dictionary's example words, already sorted into on'yomi and kun'yomi lists (see "Dictionary Layer").
+2. **Example words (agent, constrained).** The agent *chooses* 1-3 words per reading type from the dictionary's word lists. It only returns which words it picked. The app then attaches each word's reading and meaning from the fetched data.
 3. **Written content (agent, generated).** Using only the information from stages 1 and 2, the agent writes the conversation and the mnemonic, and records the note from what the learner said.
 
 The learner then sees the proposed card and approves, edits or skips it. Only approved cards are saved.
@@ -227,9 +233,9 @@ The learner then sees the proposed card and approves, edits or skips it. Only ap
 | `kunyomi` | list[str] | Code (kanjiapi.dev) | Kun'yomi readings. May be empty. |
 | `stroke_count` | int or null | Code (kanjiapi.dev) | Number of strokes. |
 | `grade` | int or null | Code (kanjiapi.dev) | School grade the kanji is taught in. |
-| `jlpt` | int or null | Code (kanjiapi.dev) | JLPT level. Uses the data source's numbering; see Known limitations. |
-| `onyomi_examples` | list[ExampleWord] | Agent picks, code fills in | 1-3 verified on'yomi words. Empty only if none exist. |
-| `kunyomi_examples` | list[ExampleWord] | Agent picks, code fills in | 1-3 verified kun'yomi words. Empty only if none exist. |
+| `jlpt` | int or null | Code (kanjiapi.dev) | JLPT level, 1 to 5 where 5 is the easiest (see Known limitations). |
+| `onyomi_examples` | list[ExampleWord] | Agent picks, code fills in | 1-3 words chosen from the dictionary's on'yomi list. Empty only if that list is empty. |
+| `kunyomi_examples` | list[ExampleWord] | Agent picks, code fills in | 1-3 words chosen from the dictionary's kun'yomi list. Empty only if that list is empty. |
 | `conversation` | list[DialogueTurn] | Agent (generated) | Exactly 2 turns: speaker A, then speaker B. |
 | `mnemonic` | str | Agent (generated) | A short memory aid (1-2 sentences) built from the card's own facts. |
 | `note` | str | Learner's words | Where the learner met the kanji, e.g. "Yotsuba vol. 3". Empty unless the learner said something. Never invented. |
@@ -256,7 +262,7 @@ On screen it is displayed as `木曜[もくよう] - Thursday`.
 #### Rules (checked by code, not just requested in the prompt)
 
 - `kanji` is exactly one character.
-- Example words must come from the verified list fetched for this kanji. A word the agent invents is rejected. If the verified list is not empty, the agent must pick at least one.
+- Example words come from the dictionary's word lists (`onyomi_words` and `kunyomi_words`). Words the matching rule could not classify (`other_words`) are never offered. A word the agent invents is rejected. If the dictionary list is not empty, the agent must pick at least one.
 - The conversation has exactly 2 turns, and the target kanji appears in it at least once.
 - Furigana format: the reading goes in square brackets right after the word, with no spaces, and okurigana stays outside: `今日[きょう]`, `食[た]べる`.
 - If a check fails, the app asks the agent once to fix it, then shows the problem to the learner instead of saving a broken card.
@@ -298,8 +304,127 @@ The whole card is stored as JSON in one column. Only `kanji` (unique) and `creat
 #### Known limitations (v0.1)
 
 - The furigana inside the conversation is written by the AI and may occasionally be wrong. Example-word readings are safe, because they come from the dictionary.
-- kanjiapi.dev's JLPT numbers may follow the old four-level system, not N5 to N1. Check against an official list before trusting them.
+- Whether an example word counts as on'yomi or kun'yomi is decided by a rule of thumb (see "Dictionary Layer"), so some words are left unclassified and never offered.
+- JLPT levels come from kanjiapi.dev as numbers 1 to 5, where 5 is the easiest (N5). The JLPT stopped publishing official kanji lists, so these levels come from community-made lists and can differ between sources.
 - kanjiapi.dev is a free service run by one person, so every lookup is cached locally after the first fetch.
+
+## Dictionary Layer
+
+The dictionary layer answers one question: "what does the dictionary say about this kanji?" It lives in `src/kanjio/dictionary.py`, and like the storage layer it knows nothing about the AI or the terminal screen. The first time a kanji is asked for, it fetches it from [kanjiapi.dev](https://kanjiapi.dev). After that, it answers from a small cache file on the learner's computer, with no web request at all.
+
+### What a lookup returns
+
+`lookup_kanji("木")` returns a `KanjiFacts` object (defined in `src/kanjio/schemas.py`):
+
+| Field | Type | Where it comes from |
+| --- | --- | --- |
+| `kanji` | str | The kanji itself. |
+| `meanings` | list[str] | `meanings`. Can be empty for rare kanji. |
+| `onyomi` | list[str] | `on_readings`. |
+| `kunyomi` | list[str] | `kun_readings`. |
+| `stroke_count` | int or null | `stroke_count`. |
+| `grade` | int or null | `grade`, the school grade the kanji is taught in. |
+| `jlpt` | int or null | `jlpt`. |
+| `onyomi_words` | list[ExampleWord] | Dictionary words that look like on'yomi readings. Best first. |
+| `kunyomi_words` | list[ExampleWord] | Dictionary words that look like kun'yomi readings. Best first. |
+| `other_words` | list[ExampleWord] | Words the matching rule could not classify. Never offered as examples. |
+
+The tutor never sees the raw reply from the website. The names are converted once, here (for example `on_readings` becomes `onyomi`), so quirks of the website don't spread through the rest of the code.
+
+### How a lookup works
+
+1. The kanji is trimmed of spaces and must be exactly one character.
+2. If the cache has it, that is returned. No web request.
+3. Otherwise two requests go out: one for the kanji (`/kanji/<kanji>`) and one for its words (`/words/<kanji>`). The timeout is 10 seconds and every request sends the header `User-Agent: kanjio/0.1`.
+4. The two replies are turned into a `KanjiFacts` (see "Words: classifying and sorting").
+5. Only after everything worked, the result is saved to the cache and returned.
+
+### The cache
+
+The cache is a separate SQLite file, so it can be thrown away without touching the deck.
+
+| | |
+| --- | --- |
+| File | `dictionary_cache.db` in the data folder, from `cached_db_path()` |
+| Table `facts` | `kanji` (primary key), `data` (the whole `KanjiFacts` as JSON), `fetched_at` (UTC, ISO 8601) |
+| Expiry | None. Dictionary data hardly changes. |
+
+- **Clearing it:** delete `dictionary_cache.db`. Your cards are not affected, and the next lookups simply fetch again.
+- **Failures are never cached.** A "not found", a server error, or a half-finished lookup (the kanji worked but its words failed) leaves nothing behind, so the next try goes to the web again.
+- **Old entries are safe.** If an entry in the cache no longer fits `KanjiFacts` (for example after a change in a later version), it is treated as missing and fetched again instead of crashing.
+- A kanji with no word list at all is cached with empty word lists.
+
+### Errors
+
+| Error | When | What it means |
+| --- | --- | --- |
+| `KanjiNotFoundError` | The website has no entry for the kanji (404) | The character is wrong. Retrying will not help. |
+| `DictionaryUnavailableError` | No network, a timeout, a server error, an unreadable reply, or a reply in an unexpected shape | Try again later. |
+| `ValueError` | The input is not exactly one character | A mistake in the calling code. |
+
+### Words: classifying and sorting
+
+The website gives one flat list of words and does **not** say which reading of the kanji each word uses. So Kanjio guesses with a simple rule. The words themselves are real (they come from the dictionary); only the on'yomi/kun'yomi label is a rule of thumb.
+
+**The rule** (`classify_word`), for one word:
+- *On'yomi hit:* an on'yomi reading (converted from katakana to hiragana) appears somewhere in the word's reading.
+- *Kun'yomi hit:* if the kanji is at the **start** of the written word, the reading must **start** with a kun'yomi stem. If the kanji is at the **end**, the reading must **end** with one. If the kanji is in the **middle**, no guess is made. A stem is a kun reading with `-` marks removed and everything from the `.` on cut off, so `つと.める` gives `つと` and `こ-` gives `こ`.
+- Exactly one hit gives `on` or `kun`. Neither, or both, gives `unknown`.
+
+**What gets skipped** (`parse_facts`): words with no meaning, words whose written form doesn't contain the kanji, and repeated written forms (the first one wins, so a second spelling of the same word is ignored).
+
+**How it is shown:** the meaning is the first two glosses of the word's first meaning, joined with a comma. Each list is sorted **common words first** (the dictionary marks them with priority tags), then **shortest first**. Words that tie keep the dictionary's order.
+
+**Where the rule gives up.** Words whose sound changes, such as 若木 (わかぎ, `き` becomes `ぎ`) or 木工 (もっこう, `もく` becomes `もっ`), end up in `other_words`. For 木, about a third of all words land there. That is on purpose: a word left unclassified is never offered as an example, which is better than a wrongly labelled one. When a word is clearly in the wrong list, add it to the classification tests.
+
+### Dictionary functions
+
+#### `lookup_kanji(kanji, client=None)`
+
+**Returns:** a `KanjiFacts`.
+**Behavior:** the steps in "How a lookup works". `client` is an optional HTTP client, only used by tests to avoid the real internet.
+**Raises:** `ValueError`, `KanjiNotFoundError`, `DictionaryUnavailableError`.
+**Used by:** the agent's lookup tool, which is a thin wrapper around this function.
+
+#### `parse_facts(kanji_json, words_json)`
+
+**Returns:** a `KanjiFacts` built from the two raw website replies. No internet, no files, so it can be tested with saved data.
+
+#### `classify_word(written, reading, kanji, onyomi, kunyomi)`
+
+**Returns:** `"on"`, `"kun"` or `"unknown"`, by the rule above.
+
+#### `kun_stems(kunyomi)` and `to_hiragana(text)`
+
+Small helpers for the rule: cutting kun readings down to their stems, and converting katakana to hiragana.
+
+#### Internal helpers
+
+`_get_json`, `_fetch_facts`, `_open_cache`, `_cache_get`, `_cache_put`. Not meant to be called from other modules.
+
+### Dictionary tests
+
+All of these run without internet and use a temporary folder, never the learner's real files:
+
+- `classify_word` and its helpers, with real 木 words: 木曜, 木星 and 大木 are `on`; 庭木 and 木々 are `kun`; 木琴 and 木工 are `unknown`
+- `parse_facts` with saved test data (`tests/fixtures/`): fields are mapped correctly, common words come first, duplicates and unusable entries are skipped
+- the web part with a fake client: success, 404, server error, timeout, unreadable reply, unexpected shape, a missing word list
+- the cache: the second lookup makes zero requests, a cached kanji works with no internet, failures leave nothing in the cache, a corrupt entry is fetched again, input is trimmed and checked
+
+One more test calls the real website. It is skipped normally, because it needs internet and depends on a service Kanjio doesn't control. Run it on purpose with:
+
+```bash
+uv run pytest -m live
+```
+
+Everything else runs with `uv run pytest -v`.
+
+### Limits of v0.1 dictionary
+
+- The on'yomi/kun'yomi labels are a rule of thumb, and about a third of words stay unclassified.
+- Some rare kanji have no meanings or no words.
+- kanjiapi.dev is a free service. If it is down and a kanji isn't cached yet, the lookup fails with `DictionaryUnavailableError`.
+- Entries never expire. To refresh the data, delete `dictionary_cache.db`.
 
 ## Agent reference
 
@@ -319,6 +444,8 @@ Every tool the tutor can use is documented here, in the same commit as the code.
 
 ### Tools in v0.1
 
+> Tool names are provisional and will be finalized when `tools.py` is written. Each tool is a thin wrapper around a plain function (see the storage and dictionary layers); the tool itself does no real work.
+
 ### lookup_kanji
 **Purpose:** TODO
 **Input:** TODO
@@ -335,12 +462,12 @@ Every tool the tutor can use is documented here, in the same commit as the code.
 **Never:** TODO
 **Code:** TODO
 
-### propose_card
-**Purpose:** TODO (show the learner a draft card; the app, not the tutor, handles approve / skip / save)
-**Input:** TODO
-**Output:** TODO
+### save_card
+**Purpose:** show the learner a finished card and save it to the deck only if they approve.
+**Input:** a complete `Card`. It is validated before the learner ever sees it, so a broken card goes back to the agent to fix.
+**Output:** TODO (saved / edited and saved / rejected / already exists)
 **Used when:** TODO
-**Never:** TODO (save to the deck by itself)
+**Never:** save without the learner's approval, or save anything other than the exact card the learner saw.
 **Code:** TODO
 
 ### Planned for later versions
@@ -352,7 +479,7 @@ Every tool the tutor can use is documented here, in the same commit as the code.
 
 ### Functions outside the agent
 
-> TODO: storage, config, session handling, and the terminal screen, one short entry each.
+> TODO: config, session handling, and the terminal screen, one short entry each. (Storage, dictionary and paths are documented above.)
 
 ## Design decisions
 
@@ -361,7 +488,10 @@ Short notes on why things are the way they are. Add one whenever you make a real
 - **Terminal app, no server.** Costs nothing to run, keeps all data with the learner, and fits the audience.
 - **One agent with a few tools,** not a fixed step-by-step graph. Simpler to understand and change.
 - **Bring your own key, Gemini first.** Generous free tier; other providers later.
-- **Cards saved only on approval.** The learner's deck should never fill up with things they didn't choose.
+- **Cards saved only on approval.** The learner's deck should never fill up with things they didn't choose. The approval step lives inside the save tool, so the agent can ask to save but cannot decide to.
+- **Tools are thin wrappers.** The real work lives in plain functions that can be tested without an AI.
+- **The dictionary cache is a separate file from the deck.** The cache can always be re-downloaded; the deck cannot.
+- **Unclassified example words are never offered.** A word left out is better than a word with the wrong label.
 - **Readings shown as 漢字[かんじ]** instead of true furigana, because terminals can't do ruby text.
 - **Facts come from a dictionary,** not from the AI's memory.
 
