@@ -1,10 +1,10 @@
 import pytest
 from pydantic import ValidationError
 
-from kanjio.schemas import Card, DialogueTurn, ExampleWord, KanjiFacts
+from kanjio.schemas import Card, DialogueTurn, ExampleWord, KanjiFacts, CardOverrides, CardDraft
 
 
-@pytest.mark.parametrize("schema", [Card, ExampleWord, DialogueTurn, KanjiFacts])
+@pytest.mark.parametrize("schema", [Card, ExampleWord, DialogueTurn, KanjiFacts, CardOverrides, CardDraft])
 def test_every_field_has_a_description(schema):
     for name, field in schema.model_fields.items():
         assert field.description, f"{schema.__name__}.{name} has no description"
