@@ -19,8 +19,8 @@ def sample_card():
         kunyomi=["き", "こ-"],
         stroke_count=4,
         grade=1,
-        onyomi_examples=[ExampleWord(word="木曜", reading="もくよう", meaning="Thursday")],
-        kunyomi_examples=[ExampleWord(word="庭木", reading="にわき", meaning="garden tree")],
+        onyomi_words=[ExampleWord(word="木曜", reading="もくよう", meaning="Thursday")],
+        kunyomi_words=[ExampleWord(word="庭木", reading="にわき", meaning="garden tree")],
         conversation=[
             DialogueTurn(speaker="A", japanese="あの庭[にわ]にはどんな庭木[にわき]がありますか？", english="What kind of trees are in that garden?"),
             DialogueTurn(speaker="B", japanese="松[まつ]の木[き]がありますよ。", english="There are pine trees."),
