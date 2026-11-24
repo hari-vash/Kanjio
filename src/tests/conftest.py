@@ -30,8 +30,10 @@ def sample_card():
 
 
 @pytest.fixture
-def conn(tmp_path):
-    c = connect(tmp_path / "test.db")
+def conn(tmp_path, monkeypatch):
+    path = tmp_path / "test.db"
+    monkeypatch.setattr("kanjio.storage.db_path", lambda: path)
+    c = connect()
     init_db(c)
     yield c
     c.close()
