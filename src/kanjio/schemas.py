@@ -56,12 +56,12 @@ class Card(BaseModel):
         description="JLPT level, in the numbering used by kanjiapi.dev. "
         "Filled by code from kanjiapi.dev.",
     )
-    onyomi_examples: list[ExampleWord] = Field(
+    onyomi_words: list[ExampleWord] = Field(
         default_factory=list,
         description="1-3 verified on'yomi example words, chosen by the agent from "
         "the dictionary's word list. Empty only if no such words exist.",
     )
-    kunyomi_examples: list[ExampleWord] = Field(
+    kunyomi_words: list[ExampleWord] = Field(
         default_factory=list,
         description="1-3 verified kun'yomi example words, chosen by the agent from "
         "the dictionary's word list. Empty only if no such words exist.",
@@ -77,8 +77,8 @@ class Card(BaseModel):
         description="A short memory aid (1-2 sentences) written by the agent "
         "from the card's own facts.",
     )
-    note: str = Field(
-        default="",
+    note: str | None = Field(
+        default=None,
         description="Where the learner met the kanji, e.g. 'Yotsuba vol. 3'. "
         "Only what the learner said. Empty if they said nothing. Never invented.",
     )
