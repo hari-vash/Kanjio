@@ -444,9 +444,13 @@ Every tool the tutor can use is documented here, in the same commit as the code.
 
 ### Tools in v0.1
 
+#### What the learner sees at pause
+- The pause shows the rendered card, and the answer is one of approve, skip, or talk plus the learner's text.
+- `Approve` -> Saves; `Skip` -> Does Nothing; `Talk` -> Sends text back to the agent.
+
 > Tool names are provisional and will be finalized when `tools.py` is written. Each tool is a thin wrapper around a plain function (see the storage and dictionary layers); the tool itself does no real work.
 
-### lookup_kanji
+### lookup_kanji_facts
 **Purpose:** TODO
 **Input:** TODO
 **Output:** TODO
