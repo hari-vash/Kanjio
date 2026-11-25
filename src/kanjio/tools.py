@@ -105,6 +105,10 @@ def save_card(**kwargs) -> str:
     except InvalidDraftError as e:
         return f"Draft rejected: {e} Fix the draft and call save_card again."
 
+    with closing(connect()) as conn:
+        if card_exists(conn, draft.kanji):
+            return f"Card for '{draft.kanji}' already exists in the deck. Do not create a new card."
+
     decision = interrupt(render_card(card))
     return apply_decision(card, decision)
 
