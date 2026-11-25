@@ -1,10 +1,10 @@
 import json
 import pytest
 
-from kanjio.dictionary import DictionaryUnavailableError, KanjiNotFoundError
+from kanjio.dictionary import DictionaryUnavailableError, KanjiNotFoundError, parse_facts
 from kanjio.schemas import ExampleWord, KanjiFacts
-from kanjio.tools import MAX_KUNYOMI_WORDS, MAX_ONYOMI_WORDS, format_facts_for_agent, lookup_kanji_facts, find_kanji
-from kanjio.storage import add_card, connect, init_db
+from kanjio.tools import MAX_KUNYOMI_WORDS, MAX_ONYOMI_WORDS, format_facts_for_agent, lookup_kanji_facts, find_kanji, apply_decision, save_card
+from kanjio.storage import add_card, card_exists
 
 KANA = "あいうえおかきくけこさしすせそたちつてと"
 
@@ -99,3 +99,80 @@ def test_find_kanji_when_card_does_not_exist(conn):
 
     assert "水" in result
     assert "does NOT exist" in result
+
+
+def test_apply_decision_approve_saves_card(conn, sample_card):
+    result = apply_decision(sample_card, {"action": "approve"})
+
+    assert card_exists(conn, sample_card.kanji) is True
+    assert "saved" in result.lower()
+
+
+def test_apply_decision_approve_handles_duplicate(conn, sample_card):
+    add_card(conn, sample_card)
+
+    result = apply_decision(sample_card, {"action": "approve"})
+
+    assert "already exists" in result.lower()
+
+
+def test_apply_decision_skip_does_not_save(conn, sample_card):
+    result = apply_decision(sample_card, {"action": "skip"})
+
+    assert card_exists(conn, sample_card.kanji) is False
+    assert "skipped" in result.lower()
+
+
+def test_apply_decision_talk_returns_feedback_without_saving(conn, sample_card):
+    result = apply_decision(
+        sample_card,
+        {"action": "talk", "text": "Make the mnemonic shorter."},
+    )
+
+    assert card_exists(conn, sample_card.kanji) is False
+    assert "Make the mnemonic shorter." in result
+
+
+@pytest.mark.parametrize(
+    "bad_decision",
+    [
+        None,
+        "approve",
+        {},
+        {"action": "delete"},
+        {"action": "talk"},
+        {"action": "talk", "text": "   "},
+    ],
+)
+def test_apply_decision_handles_malformed_input(conn, sample_card, bad_decision):
+    result = apply_decision(sample_card, bad_decision)
+
+    assert card_exists(conn, sample_card.kanji) is False
+    assert "nothing was saved" in result.lower()
+
+
+def test_save_card_rejects_invalid_draft_without_pausing(
+    monkeypatch, kanji_json, words_json, sample_card
+):
+    facts = parse_facts(kanji_json, words_json)
+    monkeypatch.setattr("kanjio.tools.lookup_kanji", lambda k: facts)
+
+    def fail_if_called(_payload):
+        raise AssertionError("interrupt() should not be called for an invalid draft")
+
+    monkeypatch.setattr("kanjio.tools.interrupt", fail_if_called)
+
+    result = save_card.invoke(
+        {
+            "kanji": "木",
+            "onyomi_picks": ["木霊"],  # invalid word
+            "kunyomi_picks": ["庭木"],
+            "conversation": [t.model_dump() for t in sample_card.conversation],
+            "mnemonic": "A tree.",
+            "note": None,
+            "overrides": None,
+        }
+    )
+
+    assert "Draft rejected" in result
+    assert "木曜" in result

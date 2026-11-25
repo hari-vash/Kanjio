@@ -4,8 +4,12 @@ from contextlib import closing
 from langchain.tools import tool
 
 from kanjio.dictionary import KanjiNotFoundError, DictionaryUnavailableError, lookup_kanji
-from kanjio.schemas import Card, KanjiFacts
-from kanjio.storage import add_card, card_exists, connect
+from kanjio.schemas import Card, KanjiFacts, CardDraft
+from kanjio.storage import add_card, card_exists, connect, DuplicateCardError
+from langgraph.types import interrupt
+from kanjio.card_builder import InvalidDraftError, build_card
+from kanjio.render import render_card
+
 
 MAX_ONYOMI_WORDS = 10
 MAX_KUNYOMI_WORDS = 10
@@ -46,14 +50,63 @@ def lookup_kanji_facts(kanji: str) -> str:
     return format_facts_for_agent(facts)
 
 
+def apply_decision(card: Card, decision: object) -> str:
+    if not isinstance(decision, dict):
+        return "Malformed decision received; nothing was saved."
+
+    action = decision.get("action")
+
+    if action == "approve":
+        try:
+            with closing(connect()) as conn:
+                add_card(conn, card)
+        except DuplicateCardError:
+            return f"Card for '{card.kanji}' already exists in the deck. Nothing new was saved."
+        return f"Card for '{card.kanji}' was saved to the deck."
+
+    if action == "skip":
+        return f"The learner skipped '{card.kanji}'. Nothing was saved."
+
+    if action == "talk":
+        text = decision.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return "Malformed 'talk' decision (missing learner text); nothing was saved."
+        return (
+            f"The learner said: {text.strip()}\n"
+            "Answer their question or revise the draft, then call save_card again when ready."
+        )
+
+    return f"Unknown decision action '{action}'; nothing was saved."
+
+
 @tool(
     "save_card",
-    description="Create and push a formatted Kanji flashcard to database. Call this once you have drafted all fields from lookup_kanji_facts."
+    args_schema=CardDraft,
+    description=(
+        "Build a kanji flashcard from your draft, show it to the learner for approval, "
+        "and save it if they approve. Only call this after find_kanji confirms the card "
+        "does not exist and lookup_kanji_facts has been called."
+    ),
 )
-def save_card(card: Card) -> str:
-    with closing(connect()) as conn:
-        add_card(conn, card)
-        return "Flashcard was successfully saved in Database."
+def save_card(**kwargs) -> str:
+    draft = CardDraft.model_validate(kwargs)
+
+    try:
+        facts = lookup_kanji(draft.kanji)
+    except ValueError as e:
+        return f"Invalid input: {e}. Pass a single kanji character."
+    except KanjiNotFoundError:
+        return f"No dictionary entry found for '{draft.kanji}'. Ask the learner to double-check the character."
+    except DictionaryUnavailableError as e:
+        return f"Dictionary lookup failed: {e}. Tell the learner the dictionary is temporarily unavailable."
+
+    try:
+        card = build_card(facts, draft)
+    except InvalidDraftError as e:
+        return f"Draft rejected: {e} Fix the draft and call save_card again."
+
+    decision = interrupt(render_card(card))
+    return apply_decision(card, decision)
 
 
 TOOLS = [
