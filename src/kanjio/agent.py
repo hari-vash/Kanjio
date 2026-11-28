@@ -2,8 +2,10 @@ from langchain.agents import create_agent
 from langgraph.checkpoint.memory import InMemorySaver
 
 from kanjio.tools import TOOLS
+from kanjio.prompts import SYSTEM_PROMPT
+from kanjio.schemas import KanjioState
 
-MODEL_NAME = "google_genai:gemini-3.5-flash-lite"
+MODEL_NAME = "google_genai:gemma-4-31b-it"
 
 def make_agent(checkpointer=None):
     if checkpointer is None:
@@ -12,7 +14,9 @@ def make_agent(checkpointer=None):
     agent = create_agent(
         model=MODEL_NAME,
         tools=TOOLS,
-        system_prompt="You are a Japanese kanji tutor. When the learner asks about a kanji, call find_kanji first. If no card exists, call lookup_kanji_facts, draft a card from those facts, and call save_card.",
+        system_prompt=SYSTEM_PROMPT,
+        state_schema=KanjioState,
+        # middleware=[],
         checkpointer=checkpointer
     )
 
