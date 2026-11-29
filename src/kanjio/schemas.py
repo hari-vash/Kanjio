@@ -25,7 +25,6 @@ class Card(BaseModel):
     """A finished flashcard: the content only.
 
     The database id and creation time are table columns, not part of the card.
-    See the 'Flashcard' section of the README for who fills in each field.
     """
 
     kanji: str = Field(
@@ -93,13 +92,13 @@ class Card(BaseModel):
 
 class KanjiFacts(BaseModel):
     """What the dictionary knows about one kanji, cleaned up."""
-    kanji: str = Field(min_length=1, max_length=1, description="...")
+    kanji: str = Field(min_length=1, max_length=1, description="The kanji itself, one character.")
     meanings: list[str] = Field(description="English meanings. Can be empty for rare kanji.")
-    onyomi: list[str] = Field(description="...")
-    kunyomi: list[str] = Field(description="...")
-    stroke_count: int | None = Field(default=None, description="...")
+    onyomi: list[str] = Field(description="On'yomi readings. May be empty.")
+    kunyomi: list[str] = Field(description="Kun'yomi readings. May be empty.")
+    stroke_count: int | None = Field(default=None, description="Number of strokes.")
     grade: int | None = Field(default=None, description="School grade. 8 means the remaining high-school grades.")
-    jlpt: int | None = Field(default=None, description="...")
+    jlpt: int | None = Field(default=None, description="JLPT level from 1 to 5, where 5 is the easiest (N5). Community-made lists, not official.")
     onyomi_words: list[ExampleWord] = Field(default_factory=list, description="Words that look like on'yomi readings of this kanji. Best first.")
     kunyomi_words: list[ExampleWord] = Field(default_factory=list, description="Words that look like kun'yomi readings. Best first.")
     other_words: list[ExampleWord] = Field(default_factory=list, description="Words the rule could not classify. Never offered as examples.")
