@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -84,3 +85,12 @@ def conn(tmp_path, monkeypatch):
     init_db(c)
     yield c
     c.close()
+
+
+@pytest.fixture
+def make_runtime():
+    """Factory for lightweight ToolRuntime stubs used in tool unit tests."""
+    def _make(state: dict | None = None, tool_call_id: str = "call_test"):
+        return SimpleNamespace(state=state or {}, tool_call_id=tool_call_id)
+
+    return _make
