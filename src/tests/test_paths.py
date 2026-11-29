@@ -1,5 +1,4 @@
-from kanjio.paths import data_dir, db_path, cached_db_path
-
+from kanjio.paths import data_dir, db_path, cached_db_path, checkpoints_path, session_path
 
 def test_data_dir_uses_and_creates_kanjio_home(tmp_path, monkeypatch):
     target = tmp_path / "nested" / "kanjio-home"
@@ -41,3 +40,19 @@ def test_default_path(tmp_path, monkeypatch):
     assert result.name == "kanjio"
     assert result.parent == tmp_path / "fake-default"
     assert result.is_dir()
+
+
+def test_checkpoints_path_lives_in_data_dir():
+    path = checkpoints_path()
+    assert path == data_dir() / "checkpoints.db"
+    assert path.parent.exists()
+
+
+def test_session_path_lives_in_data_dir():
+    path = session_path()
+    assert path == data_dir() / "session.txt"
+    assert path.parent.exists()
+
+
+def test_checkpoints_db_is_separate_from_cards_db():
+    assert checkpoints_path() != db_path()

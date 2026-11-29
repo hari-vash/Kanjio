@@ -24,3 +24,13 @@ def db_path() -> Path:
 def cached_db_path() -> Path:
     """The SQLite file holding the cached kanji data."""
     return data_dir() / "dictionary_cache.db"
+
+
+def session_path() -> Path:
+    """The file storing the active conversation thread ID."""
+    return data_dir() / "session.txt"
+
+
+def checkpoints_path() -> Path:
+    """This SQLite stores per-thread conversation state/checkpoints"""
+    return data_dir() / "checkpoints.db"
