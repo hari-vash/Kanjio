@@ -34,3 +34,8 @@ def session_path() -> Path:
 def checkpoints_path() -> Path:
     """This SQLite stores per-thread conversation state/checkpoints"""
     return data_dir() / "checkpoints.db"
+
+
+def history_path() -> Path:
+    """The file storing terminal prompt history across sessions."""
+    return data_dir() / "history.txt"
