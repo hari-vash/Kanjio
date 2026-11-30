@@ -39,3 +39,8 @@ def checkpoints_path() -> Path:
 def history_path() -> Path:
     """The file storing terminal prompt history across sessions."""
     return data_dir() / "history.txt"
+
+
+def config_path() -> Path:
+    """The JSON file storing user configuration and API credentials."""
+    return data_dir() / "config.json"
