@@ -4,7 +4,7 @@ from contextlib import closing
 from dataclasses import dataclass
 import sys
 from typing import Any
-
+from pathlib import Path
 from dotenv import load_dotenv
 from langchain_google_genai.chat_models import GoogleAPIError
 from prompt_toolkit import PromptSession, prompt as pt_prompt
@@ -367,7 +367,9 @@ def _resolve_initial_thread_id(args: argparse.Namespace, console: Console) -> st
 
 
 def main(argv: list[str] | None = None) -> None:
-    load_dotenv()
+    dotenv_file = Path.cwd() / ".env"
+    if dotenv_file.is_file():
+        load_dotenv(dotenv_file)
     args = build_parser().parse_args(argv)
     console = Console()
 
