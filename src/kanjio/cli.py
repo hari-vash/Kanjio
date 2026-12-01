@@ -1,21 +1,38 @@
+import argparse
+from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass
+import sys
 from typing import Any
 
 from dotenv import load_dotenv
 from langchain_google_genai.chat_models import GoogleAPIError
-from prompt_toolkit import PromptSession
+from prompt_toolkit import PromptSession, prompt as pt_prompt
 from prompt_toolkit.completion import WordCompleter
 from prompt_toolkit.formatted_text import HTML
 from prompt_toolkit.history import FileHistory
 from rich.console import Console
 from rich.markdown import Markdown
 
-from kanjio.agent import open_agent
-from kanjio.paths import history_path
+from kanjio import __version__
+from kanjio.agent import FALLBACK_MODEL_NAME, PRIMARY_MODEL_NAME, open_agent
+from kanjio.config import (
+    API_KEY_ENV_VAR,
+    ConfigError,
+    KanjioConfig,
+    apply_api_key,
+    clear_api_key,
+    load_config,
+    mask_api_key,
+    resolve_api_key,
+    set_api_key,
+)
+from kanjio.paths import config_path, data_dir, history_path
 from kanjio.render import (
     render_card_panel,
+    render_config_panel,
     render_help,
+    render_onboarding,
     render_sessions_table,
     render_welcome,
 )
@@ -47,6 +64,144 @@ class CommandOutcome:
     handled: bool
     thread_id: str
     should_exit: bool = False
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="kanjio",
+        description="Terminal-based Japanese kanji learning agent.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"kanjio {__version__}",
+    )
+
+    session_group = parser.add_mutually_exclusive_group()
+    session_group.add_argument(
+        "--new",
+        action="store_true",
+        help="Start in a fresh conversation session.",
+    )
+    session_group.add_argument(
+        "--resume",
+        metavar="PREFIX",
+        help="Resume a saved session by ID or unique prefix.",
+    )
+
+    subparsers = parser.add_subparsers(dest="command")
+    cfg_parser = subparsers.add_parser(
+        "config",
+        help="View or update Kanjio configuration.",
+    )
+    key_group = cfg_parser.add_mutually_exclusive_group()
+    key_group.add_argument(
+        "--set-key",
+        action="store_true",
+        help="Save or replace your Google AI Studio API key.",
+    )
+    key_group.add_argument(
+        "--clear-key",
+        action="store_true",
+        help="Remove the saved API key from config.json.",
+    )
+
+    return parser
+
+
+def _prompt_secret(label: str) -> str:
+    return pt_prompt(label, is_password=True)
+
+
+def ensure_api_key(
+    console: Console,
+    prompt_fn: Callable[[str], str] = _prompt_secret,
+) -> KanjioConfig | None:
+    """Load config and ensure GOOGLE_API_KEY is available, onboarding if missing."""
+    try:
+        cfg = load_config()
+    except ConfigError as e:
+        console.print(f"[red]{e}[/red]")
+        return None
+
+    if apply_api_key(cfg):
+        return cfg
+
+    console.print()
+    console.print(render_onboarding(str(config_path())))
+    console.print()
+
+    while True:
+        try:
+            entered = prompt_fn("Paste GOOGLE_API_KEY: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            console.print("\n[dim]Setup cancelled. Run 'kanjio' again whenever you're ready.[/dim]")
+            return None
+
+        if not entered:
+            console.print("[yellow]API key cannot be empty. Press Ctrl+C to cancel.[/yellow]")
+            continue
+
+        updated = set_api_key(entered)
+        apply_api_key(updated)
+        console.print(f"\n[green]Saved API key ({mask_api_key(entered)}).[/green]\n")
+        return updated
+
+
+def run_config_command(
+    args: argparse.Namespace,
+    console: Console,
+    prompt_fn: Callable[[str], str] = _prompt_secret,
+) -> int:
+    try:
+        cfg = load_config()
+    except ConfigError as e:
+        console.print(f"[red]{e}[/red]")
+        return 1
+
+    if args.set_key:
+        try:
+            entered = prompt_fn("Enter new GOOGLE_API_KEY: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            console.print("\n[dim]Cancelled.[/dim]")
+            return 0
+        if not entered:
+            console.print("[yellow]API key cannot be empty. Nothing changed.[/yellow]")
+            return 1
+
+        set_api_key(entered)
+        console.print(
+            f"[green]Saved API key ({mask_api_key(entered)}) to {config_path()}.[/green]"
+        )
+        _, source = resolve_api_key()
+        if source == "env":
+            console.print(
+                f"[dim]Note: {API_KEY_ENV_VAR} is also set in your environment "
+                "and takes precedence over config.json.[/dim]"
+            )
+        return 0
+
+    if args.clear_key:
+        clear_api_key()
+        console.print(f"[green]Cleared saved API key from {config_path()}.[/green]")
+        return 0
+
+    key, source = resolve_api_key(cfg)
+    console.print()
+    console.print(
+        render_config_panel(
+            masked_key=mask_api_key(key),
+            key_source=source,
+            primary_model=cfg.primary_model or PRIMARY_MODEL_NAME,
+            primary_is_default=cfg.primary_model is None,
+            fallback_model=cfg.fallback_model or FALLBACK_MODEL_NAME,
+            fallback_is_default=cfg.fallback_model is None,
+            data_folder=str(data_dir()),
+            cfg_file=str(config_path()),
+        )
+    )
+    console.print()
+    return 0
 
 
 def extract_text(msg: Any) -> str:
@@ -198,21 +353,47 @@ def display_turn_result(result: dict[str, Any], console: Console) -> None:
         console.print()
 
 
-def main() -> None:
+def _resolve_initial_thread_id(args: argparse.Namespace, console: Console) -> str | None:
+    if args.new:
+        return new_thread_id()
+    if args.resume:
+        try:
+            matched_id = resolve_session_prefix(args.resume)
+        except (AmbiguousSessionError, SessionNotFoundError) as e:
+            console.print(f"[red]{e}[/red]")
+            return None
+        return set_thread_id(matched_id)
+    return load_thread_id()
+
+
+def main(argv: list[str] | None = None) -> None:
     load_dotenv()
+    args = build_parser().parse_args(argv)
+    console = Console()
+
+    if args.command == "config":
+        code = run_config_command(args, console)
+        if code:
+            sys.exit(code)
+        return
+
+    cfg = ensure_api_key(console)
+    if cfg is None:
+        sys.exit(1)
+
+    thread_id = _resolve_initial_thread_id(args, console)
+    if thread_id is None:
+        sys.exit(1)
 
     with closing(connect()) as conn:
         init_db(conn)
-
-    console = Console()
-    thread_id = load_thread_id()
 
     prompt_session = PromptSession(
         history=FileHistory(str(history_path())),
         completer=WordCompleter(SLASH_COMMANDS, sentence=True, ignore_case=True),
     )
 
-    with open_agent() as agent:
+    with open_agent(config=cfg) as agent:
         console.print()
         console.print(render_welcome(thread_id))
         console.print()
@@ -250,7 +431,7 @@ def main() -> None:
                 continue
             except GoogleAPIError as e:
                 console.print(
-                    f"\n[red]API unavailable — session preserved, try again in a moment.[/red]\n"
+                    "\n[red]API unavailable — session preserved, try again in a moment.[/red]\n"
                     f"[dim]{e}[/dim]\n"
                 )
                 continue

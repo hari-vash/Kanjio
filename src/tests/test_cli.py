@@ -1,5 +1,6 @@
 from io import StringIO
 from types import SimpleNamespace
+import os
 
 import pytest
 from langchain.messages import AIMessage, HumanMessage
@@ -9,8 +10,14 @@ from kanjio.cli import (
     display_turn_result,
     extract_text,
     handle_command,
+    build_parser,
+    ensure_api_key,
+    extract_text,
+    run_config_command
 )
 from kanjio.sessions import load_thread_id, set_thread_id
+from kanjio.config import API_KEY_ENV_VAR, KanjioConfig, load_config, save_config
+from kanjio.paths import config_path
 
 
 class _FakeAgent:
@@ -198,3 +205,130 @@ def test_display_turn_result_renders_saved_panel_on_read_card(sample_card):
     assert "SAVED FLASHCARD" in output
     assert "DRAFT FLASHCARD" not in output
     assert "Here is your saved card." in output
+
+
+# --- Argument parser ---
+
+
+def test_build_parser_parses_flags_and_config_subcommands():
+    parser = build_parser()
+
+    assert parser.parse_args([]).command is None
+    assert parser.parse_args(["--new"]).new is True
+    assert parser.parse_args(["--resume", "aa75"]).resume == "aa75"
+
+    cfg_args = parser.parse_args(["config"])
+    assert cfg_args.command == "config"
+    assert cfg_args.set_key is False
+    assert cfg_args.clear_key is False
+
+    assert parser.parse_args(["config", "--set-key"]).set_key is True
+    assert parser.parse_args(["config", "--clear-key"]).clear_key is True
+
+
+def test_build_parser_rejects_mutually_exclusive_flags():
+    parser = build_parser()
+
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--new", "--resume", "aa75"])
+
+    with pytest.raises(SystemExit):
+        parser.parse_args(["config", "--set-key", "--clear-key"])
+
+
+# --- First-run onboarding (ensure_api_key) ---
+
+
+def test_ensure_api_key_skips_prompt_when_env_set(monkeypatch):
+    monkeypatch.setenv(API_KEY_ENV_VAR, "env-key-123456")
+    console, _ = _make_console()
+
+    def fail_if_prompted(_label):
+        raise AssertionError("Should not prompt when GOOGLE_API_KEY is already set")
+
+    cfg = ensure_api_key(console, prompt_fn=fail_if_prompted)
+
+    assert cfg is not None
+
+
+def test_ensure_api_key_exports_saved_config_key_without_prompt(monkeypatch):
+    monkeypatch.delenv(API_KEY_ENV_VAR, raising=False)
+    save_config(KanjioConfig(google_api_key="saved-key-123456"))
+    console, _ = _make_console()
+
+    def fail_if_prompted(_label):
+        raise AssertionError("Should not prompt when config.json already has a key")
+
+    cfg = ensure_api_key(console, prompt_fn=fail_if_prompted)
+
+    assert cfg is not None
+    assert os.environ.get(API_KEY_ENV_VAR) == "saved-key-123456"
+
+
+def test_ensure_api_key_onboards_and_persists_key(monkeypatch):
+    monkeypatch.delenv(API_KEY_ENV_VAR, raising=False)
+    console, buf = _make_console()
+    answers = iter(["   ", "AIzaOnboardedKey9876"])
+
+    cfg = ensure_api_key(console, prompt_fn=lambda _label: next(answers))
+
+    assert cfg is not None
+    assert cfg.google_api_key == "AIzaOnboardedKey9876"
+    assert load_config().google_api_key == "AIzaOnboardedKey9876"
+    assert os.environ.get(API_KEY_ENV_VAR) == "AIzaOnboardedKey9876"
+    assert "First-Time Setup" in buf.getvalue()
+    assert "AIza••••••9876" in buf.getvalue()
+
+
+def test_ensure_api_key_returns_none_on_cancel(monkeypatch):
+    monkeypatch.delenv(API_KEY_ENV_VAR, raising=False)
+    console, buf = _make_console()
+
+    def cancel(_label):
+        raise KeyboardInterrupt
+
+    assert ensure_api_key(console, prompt_fn=cancel) is None
+    assert "Setup cancelled" in buf.getvalue()
+
+
+# --- kanjio config subcommand ---
+
+
+def test_run_config_command_displays_masked_key_and_models(monkeypatch):
+    monkeypatch.delenv(API_KEY_ENV_VAR, raising=False)
+    save_config(
+        KanjioConfig(google_api_key="AIzaVisibleCheck1234", primary_model="custom-gemma")
+    )
+    console, buf = _make_console()
+    args = build_parser().parse_args(["config"])
+
+    code = run_config_command(args, console)
+    output = buf.getvalue()
+
+    assert code == 0
+    assert "AIza••••••1234" in output
+    assert "AIzaVisibleCheck1234" not in output
+    assert "custom-gemma" in output
+
+
+def test_run_config_command_set_and_clear_key(monkeypatch):
+    monkeypatch.delenv(API_KEY_ENV_VAR, raising=False)
+    console, buf = _make_console()
+
+    set_args = build_parser().parse_args(["config", "--set-key"])
+    assert run_config_command(set_args, console, prompt_fn=lambda _: "AIzaNewKey4321") == 0
+    assert load_config().google_api_key == "AIzaNewKey4321"
+    assert "AIza••••••4321" in buf.getvalue()
+
+    clear_args = build_parser().parse_args(["config", "--clear-key"])
+    assert run_config_command(clear_args, console) == 0
+    assert load_config().google_api_key is None
+
+
+def test_run_config_command_reports_corrupt_config():
+    config_path().write_text("{broken json", encoding="utf-8")
+    console, buf = _make_console()
+    args = build_parser().parse_args(["config"])
+
+    assert run_config_command(args, console) == 1
+    assert "Invalid config file" in buf.getvalue()
