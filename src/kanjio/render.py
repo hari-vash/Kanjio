@@ -218,3 +218,71 @@ def render_help() -> Panel:
         padding=(0, 2),
         expand=False,
     )
+
+
+def render_onboarding(cfg_file: str) -> Panel:
+    body = Text.assemble(
+        ("Welcome to Kanjio!\n\n", "bold cyan"),
+        ("To get started, you need a Google AI Studio API key.\n", ""),
+        ("1. Create a free key at: ", "dim"),
+        ("https://aistudio.google.com/apikey\n", "bold underline cyan"),
+        ("2. Paste it below (input is hidden).\n\n", "dim"),
+        ("Your key will be saved locally at:\n", "dim"),
+        (f"  {cfg_file}", "cyan"),
+    )
+    return Panel(
+        body,
+        title=Text("First-Time Setup", style="bold yellow"),
+        title_align="left",
+        border_style="yellow",
+        box=box.ROUNDED,
+        padding=(1, 2),
+        expand=False,
+    )
+
+
+def render_config_panel(
+    *,
+    masked_key: str,
+    key_source: str | None,
+    primary_model: str,
+    primary_is_default: bool,
+    fallback_model: str,
+    fallback_is_default: bool,
+    data_folder: str,
+    cfg_file: str,
+) -> Panel:
+    table = Table.grid(padding=(0, 2))
+    table.add_column(style="dim", no_wrap=True)
+    table.add_column()
+
+    source_note = f" ({key_source})" if key_source else ""
+    key_style = "green" if key_source else "yellow"
+
+    table.add_row("API Key", Text(f"{masked_key}{source_note}", style=key_style))
+    table.add_row(
+        "Primary Model",
+        Text.assemble(
+            (primary_model, "cyan"),
+            (" (default)" if primary_is_default else " (custom)", "dim"),
+        ),
+    )
+    table.add_row(
+        "Fallback Model",
+        Text.assemble(
+            (fallback_model, "cyan"),
+            (" (default)" if fallback_is_default else " (custom)", "dim"),
+        ),
+    )
+    table.add_row("Data Folder", Text(data_folder))
+    table.add_row("Config File", Text(cfg_file))
+
+    return Panel(
+        table,
+        title=Text("Kanjio Configuration", style="bold cyan"),
+        title_align="left",
+        border_style="cyan",
+        box=box.ROUNDED,
+        padding=(1, 2),
+        expand=False,
+    )
