@@ -459,12 +459,12 @@ Every tool the tutor can use is documented here, in the same commit as the code.
 **Code:** TODO
 
 ### find_card
-**Purpose:** TODO (check whether a card for this kanji already exists, so no duplicates)
-**Input:** TODO
-**Output:** TODO
-**Used when:** TODO
-**Never:** TODO
-**Code:** TODO
+- **Purpose:** Check whether a card for this kanji already exists, so no duplicates
+- **Input:** `kanji: str`
+- **Output:** `str`
+- **Used when:** FIRST tool to be called always when encountering a kanji
+- **Never:** Write anything back to the database and update AgentState
+- **Code:** [src/kanjio/tools.py](src/kanjio/tools.py)
 
 ### save_card
 **Purpose:** show the learner a finished card and save it to the deck only if they approve.

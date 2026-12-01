@@ -9,9 +9,16 @@ from datetime import datetime, timezone
 
 from kanjio.paths import cached_db_path
 
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    _VERSION = version("kanjio")
+except PackageNotFoundError:
+    _VERSION = "0.1.0"
+
 API_BASE = "https://kanjiapi.dev/v1"
-USER_AGENT = "kanjio/0.1"      # add your repo link here once it is public
-REQUEST_TIMEOUT = 10           # seconds
+USER_AGENT = f"kanjio/{_VERSION} (+https://github.com/hari-vash/Kanjio)"
+REQUEST_TIMEOUT = 10  # seconds
 
 
 class KanjiNotFoundError(Exception):
